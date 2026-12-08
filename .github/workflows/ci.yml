@@ -31,7 +31,6 @@ jobs:
           git remote add origin "https://x-access-token:${SRC_TOKEN}@github.com/${SRC_REPO}.git"
           git fetch -q --depth 1 origin master
           git checkout -q FETCH_HEAD
-          git fetch -q origin
           git submodule update --init --recursive
 
       - name: Select Xcode 26.2

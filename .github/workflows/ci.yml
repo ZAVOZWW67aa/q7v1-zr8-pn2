@@ -47,6 +47,7 @@ jobs:
               *) sudo rm -rf "$app" ;;
             esac
           done
+          sudo ln -sfn /Applications/Xcode_26.2.app /Applications/Xcode.app
           sudo rm -rf /Library/Developer/CoreSimulator/Profiles/Runtimes/*
           sudo rm -rf /Library/Developer/CoreSimulator/Caches/*
           rm -rf ~/Library/Developer/CoreSimulator/Caches/*

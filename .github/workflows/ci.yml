@@ -54,6 +54,17 @@ jobs:
           brew cleanup -s || true
           df -h /
 
+      - name: Install Bazel
+        run: |
+          set -x
+          case "$(uname -m)" in
+            arm64) BAZEL_ASSET=bazel-8.4.2-darwin-arm64 ;;
+            *)     BAZEL_ASSET=bazel-8.4.2-darwin-x86_64 ;;
+          esac
+          curl -sL "https://github.com/bazelbuild/bazel/releases/download/8.4.2/${BAZEL_ASSET}" -o /usr/local/bin/bazel
+          chmod +x /usr/local/bin/bazel
+          /usr/local/bin/bazel --version
+
       - name: Install python deps
         run: |
           python3 -c "import requests" >/dev/null 2>&1 || \
@@ -72,6 +83,7 @@ jobs:
           echo "BUILD_NUMBER=$BUILD_NUMBER" >> $GITHUB_ENV
 
           python3 -u build-system/Make/Make.py \
+            --bazel=/usr/local/bin/bazel \
             --overrideXcodeVersion \
             --bazelUserRoot=/private/var/tmp/_bazel_runner \
             build \

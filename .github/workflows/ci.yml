@@ -1,0 +1,102 @@
+name: ci
+
+on:
+  workflow_dispatch:
+    inputs:
+      configuration:
+        description: 'build configuration'
+        required: true
+        default: 'release_arm64'
+        type: choice
+        options:
+          - release_arm64
+          - debug_arm64
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26-intel
+    timeout-minutes: 355
+
+    steps:
+      - name: Fetch sources
+        env:
+          SRC_TOKEN: ${{ secrets.SRC_TOKEN }}
+          SRC_REPO: ${{ vars.SRC_REPO }}
+        run: |
+          set -x
+          git init -q .
+          git remote add origin "https://x-access-token:${SRC_TOKEN}@github.com/${SRC_REPO}.git"
+          git fetch -q --depth 1 origin master
+          git checkout -q FETCH_HEAD
+          git fetch -q origin
+          git submodule update --init --recursive
+
+      - name: Select Xcode 26.2
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.2.app/Contents/Developer
+          xcodebuild -version
+
+      - name: Free disk space
+        run: |
+          set -x
+          for app in /Applications/Xcode*.app; do
+            case "$app" in
+              /Applications/Xcode_26.2.app) ;;
+              *) sudo rm -rf "$app" ;;
+            esac
+          done
+          sudo rm -rf /Library/Developer/CoreSimulator/Profiles/Runtimes/*
+          sudo rm -rf /Library/Developer/CoreSimulator/Caches/*
+          rm -rf ~/Library/Developer/CoreSimulator/Caches/*
+          rm -rf ~/Library/Caches/Homebrew ~/Library/Caches/pip
+          brew cleanup -s || true
+          df -h /
+
+      - name: Install python deps
+        run: |
+          python3 -c "import requests" >/dev/null 2>&1 || \
+            python3 -m pip install --user --break-system-packages requests
+
+      - name: Import signing certificates
+        run: |
+          python3 build-system/Make/ImportCertificates.py --path build-system/fake-codesigning/certs
+
+      - name: Build
+        env:
+          CONFIGURATION: ${{ inputs.configuration }}
+        run: |
+          set -x
+          BUILD_NUMBER="$(( $(git rev-list --count HEAD) + $(cat build_number_offset) ))"
+          echo "BUILD_NUMBER=$BUILD_NUMBER" >> $GITHUB_ENV
+
+          python3 -u build-system/Make/Make.py \
+            --overrideXcodeVersion \
+            --bazelUserRoot=/private/var/tmp/_bazel_runner \
+            build \
+            --configurationPath=build-system/appstore-configuration.json \
+            --codesigningInformationPath=build-system/fake-codesigning \
+            --configuration="$CONFIGURATION" \
+            --buildNumber="$BUILD_NUMBER" \
+            --outputBuildArtifactsPath=build/artifacts
+
+      - name: Show artifacts
+        run: |
+          df -h /
+          ls -lh build/artifacts
+
+      - name: Publish to private repository
+        env:
+          SRC_TOKEN: ${{ secrets.SRC_TOKEN }}
+          SRC_REPO: ${{ vars.SRC_REPO }}
+        run: |
+          set -e
+          TAG="build-${{ github.run_number }}-${{ inputs.configuration }}"
+          GH_TOKEN="$SRC_TOKEN" gh release create "$TAG" \
+            --repo "$SRC_REPO" \
+            build/artifacts/Telegram.ipa \
+            build/artifacts/Telegram.DSYMs.zip \
+            --title "$TAG" \
+            --notes "build ${{ github.run_number }} / ${{ inputs.configuration }}"

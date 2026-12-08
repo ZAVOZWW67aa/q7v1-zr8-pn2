@@ -61,9 +61,10 @@ jobs:
             arm64) BAZEL_ASSET=bazel-8.4.2-darwin-arm64 ;;
             *)     BAZEL_ASSET=bazel-8.4.2-darwin-x86_64 ;;
           esac
-          curl -sL "https://github.com/bazelbuild/bazel/releases/download/8.4.2/${BAZEL_ASSET}" -o /usr/local/bin/bazel
-          chmod +x /usr/local/bin/bazel
-          /usr/local/bin/bazel --version
+          curl -fsSL "https://github.com/bazelbuild/bazel/releases/download/8.4.2/${BAZEL_ASSET}" -o "$RUNNER_TEMP/bazel"
+          chmod +x "$RUNNER_TEMP/bazel"
+          "$RUNNER_TEMP/bazel" --version
+          echo "BAZEL_BIN=$RUNNER_TEMP/bazel" >> $GITHUB_ENV
 
       - name: Install python deps
         run: |
@@ -83,7 +84,7 @@ jobs:
           echo "BUILD_NUMBER=$BUILD_NUMBER" >> $GITHUB_ENV
 
           python3 -u build-system/Make/Make.py \
-            --bazel=/usr/local/bin/bazel \
+            --bazel="$BAZEL_BIN" \
             --overrideXcodeVersion \
             --bazelUserRoot=/private/var/tmp/_bazel_runner \
             build \
